@@ -1,0 +1,87 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  SENIOR
+  CAREGIVER
+}
+
+enum Presentation {
+  BLISTER
+  FRASCO
+}
+
+enum DoseStatus {
+  PENDING
+  TAKEN
+  MISSED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String   @db.VarChar(100)
+  email        String   @unique @db.VarChar(150)
+  passwordHash String
+  role         Role
+  inviteCode   String?  @unique
+  createdAt    DateTime @default(now())
+
+  caringFor   CareLink[]  @relation("Caregiver")
+  caredBy     CareLink[]  @relation("Senior")
+  medications Medication[]
+  dosesTaken  DoseLog[]   @relation("TakenBy")
+}
+
+model CareLink {
+  caregiverId String
+  seniorId    String
+  createdAt   DateTime @default(now())
+
+  caregiver User @relation("Caregiver", fields: [caregiverId], references: [id], onDelete: Cascade)
+  senior    User @relation("Senior", fields: [seniorId], references: [id], onDelete: Cascade)
+
+  @@id([caregiverId, seniorId])
+}
+
+model Medication {
+  id             String       @id @default(cuid())
+  seniorId       String
+  name           String       @db.VarChar(100)
+  dose           String       @db.VarChar(50)
+  presentation   Presentation
+  totalUnits     Int
+  remainingUnits Int
+  unitsPerDose   Int          @default(1)
+  intervalHours  Int
+  startAt        DateTime
+  notes          String?      @db.VarChar(300)
+  active         Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+
+  senior User      @relation(fields: [seniorId], references: [id], onDelete: Cascade)
+  doses  DoseLog[]
+
+  @@index([seniorId])
+}
+
+model DoseLog {
+  id           String     @id @default(cuid())
+  medicationId String
+  scheduledAt  DateTime
+  takenAt      DateTime?
+  status       DoseStatus @default(PENDING)
+  takenById    String?
+
+  medication Medication @relation(fields: [medicationId], references: [id], onDelete: Cascade)
+  takenBy    User?      @relation("TakenBy", fields: [takenById], references: [id], onDelete: SetNull)
+
+  @@unique([medicationId, scheduledAt])
+  @@index([medicationId])
+}
